@@ -241,6 +241,7 @@ class Uploader {
 			this.renderImage(file, (newFile) => this.performUpload(token, newFile), jpegName);
 		} else if (
 			store.state.settings.uploadCanvas &&
+			!store.state.serverConfiguration?.fileUploadStripMetadata &&
 			file.type.startsWith("image/") &&
 			!file.type.includes("svg") &&
 			file.type !== "image/gif"

@@ -9,6 +9,7 @@ import contentDisposition from "content-disposition";
 import type {Socket} from "socket.io";
 import {Readable} from "stream";
 import {sendFile} from "../sendFile";
+import stripMetadata, {detectFormat} from "./stripMetadata";
 import NodeBuffer, {Buffer} from "buffer";
 
 // Map of allowed mime types to their respecive default filenames
@@ -295,17 +296,21 @@ class Uploader {
 				return respondJson(400, {error: "Missing file"});
 			}
 
-			if (!Config.values.fileUpload.rustypaste?.url) {
-				// upload was done, send the generated file url to the client
-				return respondJson(200, {
-					url: uploadUrl,
-				});
-			}
-
-			// hand the file over to rustypaste and send its url instead of the local one
 			const localPath = destPath as string;
 
-			const forward = () => {
+			const forward = async () => {
+				if (Config.values.fileUpload.stripMetadata) {
+					await Uploader.stripFile(localPath);
+				}
+
+				if (!Config.values.fileUpload.rustypaste?.url) {
+					// upload was done, send the generated file url to the client
+					return respondJson(200, {
+						url: uploadUrl,
+					});
+				}
+
+				// hand the file over to rustypaste and send its url instead of the local one
 				Uploader.forwardToRustypaste(localPath, originalName)
 					.then((url) => respondJson(200, {url}))
 					.catch((err: Error) => {
@@ -316,9 +321,9 @@ class Uploader {
 			};
 
 			if (writer && !writer.closed) {
-				writer.once("close", forward);
+				writer.once("close", () => void forward());
 			} else {
-				forward();
+				void forward();
 			}
 		});
 
@@ -343,6 +348,28 @@ class Uploader {
 		}
 
 		return body;
+	}
+
+	static async stripFile(this: void, filePath: string) {
+		try {
+			const handle = await fs.promises.open(filePath, "r");
+			const {buffer: head} = await handle.read(Buffer.alloc(12), 0, 12, 0);
+			await handle.close();
+
+			// only images are read whole, videos can be huge
+			if (!detectFormat(head)) {
+				return;
+			}
+
+			const file = await fs.promises.readFile(filePath);
+			const stripped = stripMetadata(file);
+
+			if (!stripped.equals(file)) {
+				await fs.promises.writeFile(filePath, stripped);
+			}
+		} catch (e: any) {
+			log.warn(`Failed to strip metadata from ${filePath}: ${e.message}`);
+		}
 	}
 
 	static getMaxFileSize() {

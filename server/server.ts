@@ -1074,6 +1074,7 @@ function getClientConfiguration(): SharedConfiguration | LockedSharedConfigurati
 		stickerProxyUrl: normalizeProxyUrl(Config.values.stickers?.proxyUrl),
 		nookle: !!Config.values.nookle?.enable,
 		fileUploadMaxFileSize: Uploader ? Uploader.getMaxFileSize() : undefined, // TODO can't be undefined?
+		fileUploadStripMetadata: Config.values.fileUpload.stripMetadata,
 	};
 
 	const defaultsOverride = {

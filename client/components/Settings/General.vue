@@ -21,6 +21,15 @@
 		<!-- File uploads -->
 		<SettingCard v-if="store.state.serverConfiguration?.fileUpload" title="File uploads">
 			<SettingToggle
+				v-if="store.state.serverConfiguration.fileUploadStripMetadata"
+				name="uploadCanvas"
+				label="Strip image metadata"
+				description="Enforced by the server: metadata is removed from every upload."
+				:checked="true"
+				:disabled="true"
+			/>
+			<SettingToggle
+				v-else
 				name="uploadCanvas"
 				label="Strip image metadata"
 				description="Re-render images to remove EXIF data before uploading. May affect orientation in older browsers."
