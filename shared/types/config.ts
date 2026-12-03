@@ -31,6 +31,7 @@ type SharedConfigurationBase = {
 	emojiSets: EmojiSetInfo[];
 	emojiDefaultStyle: string;
 	fileUploadMaxFileSize?: number;
+	fileUploadStripMetadata: boolean;
 	// Base URL of the sticker proxy, "" = stickers off
 	stickerProxyUrl: string;
 	// Users can pick memes from their own Nookle

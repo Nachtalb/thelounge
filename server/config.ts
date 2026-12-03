@@ -27,6 +27,7 @@ type FileUpload = {
 	enable: boolean;
 	maxFileSize: number;
 	baseUrl?: string;
+	stripMetadata: boolean;
 	rustypaste?: {
 		url: string;
 		token?: string;

@@ -361,6 +361,10 @@ module.exports = {
 	//   If you use this option, you must have a reverse proxy configured,
 	//   to correctly proxy the uploads URLs back to The Lounge.
 	//   This value is set to `null` by default.
+	// - `stripMetadata`: Remove EXIF (including GPS location), XMP and text comments
+	//   from uploaded JPEG, PNG, WebP and GIF images without re-encoding them. The
+	//   orientation and colour profile are kept, other files are left untouched.
+	//   This value is set to `true` by default.
 	// - `rustypaste`: Forward every upload to a [rustypaste](https://github.com/orhun/rustypaste)
 	//   server and link the URL it returns instead of serving the file from The Lounge.
 	//   Set it to `{url: "https://paste.example.com", token: "auth token"}`; `token`
@@ -371,6 +375,7 @@ module.exports = {
 		enable: false,
 		maxFileSize: 10240,
 		baseUrl: null,
+		stripMetadata: true,
 		rustypaste: null,
 	},
 

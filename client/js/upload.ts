@@ -6,6 +6,50 @@ export function pastedJpegName(file: File) {
 	return file.type === "image/png" ? file.name.replace(/\.png$/i, "") + ".jpg" : null;
 }
 
+// A canvas keeps only the first frame, so animated images must skip it
+export async function isAnimated(file: Blob) {
+	const read = async (start: number, length: number) =>
+		new Uint8Array(await file.slice(start, start + length).arrayBuffer());
+	const str = (b: Uint8Array, at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+	const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset).getUint32(at);
+	const head = await read(0, 32);
+
+	if (str(head, 0) === "RIFF" && str(head, 8) === "WEBP") {
+		return str(head, 12) === "VP8X" && (head[20] & 0x02) !== 0;
+	}
+
+	if (str(head, 4) === "ftyp") {
+		const ftyp = await read(0, Math.min(u32(head, 0), 1024));
+
+		for (let i = 8; i + 4 <= ftyp.length; i += 4) {
+			if (str(ftyp, i) === "avis") {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	if (str(head, 0) === "\x89PNG") {
+		for (let pos = 8; pos + 8 <= file.size; ) {
+			const chunk = await read(pos, 8);
+			const type = str(chunk, 4);
+
+			if (type === "acTL") {
+				return true;
+			}
+
+			if (type === "IDAT") {
+				return false;
+			}
+
+			pos += 12 + u32(chunk, 0);
+		}
+	}
+
+	return false;
+}
+
 class Uploader {
 	xhr: XMLHttpRequest | null = null;
 	fileQueue: File[] = [];
@@ -197,11 +241,18 @@ class Uploader {
 			this.renderImage(file, (newFile) => this.performUpload(token, newFile), jpegName);
 		} else if (
 			store.state.settings.uploadCanvas &&
+			!store.state.serverConfiguration?.fileUploadStripMetadata &&
 			file.type.startsWith("image/") &&
 			!file.type.includes("svg") &&
 			file.type !== "image/gif"
 		) {
-			this.renderImage(file, (newFile) => this.performUpload(token, newFile));
+			void isAnimated(file)
+				.catch(() => false)
+				.then((animated) =>
+					animated
+						? this.performUpload(token, file)
+						: this.renderImage(file, (newFile) => this.performUpload(token, newFile))
+				);
 		} else {
 			this.performUpload(token, file);
 		}
