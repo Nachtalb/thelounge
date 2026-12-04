@@ -19,6 +19,9 @@ export type XPost = {
 	openLink?: boolean;
 };
 
+// Pointed at a local server by tests
+export const fxTwitter = {api: "https://api.fxtwitter.com"};
+
 // The FxTwitter API url of an X/Twitter post link, or null for any other link
 export function xPostApiUrl(link: string): string | null {
 	let url: URL;
@@ -37,7 +40,7 @@ export function xPostApiUrl(link: string): string | null {
 	}
 
 	const match = /^\/(\w{1,15})\/status\/(\d{1,20})(\/|$)/.exec(url.pathname);
-	return match ? `https://api.fxtwitter.com/${match[1]}/status/${match[2]}` : null;
+	return match ? `${fxTwitter.api}/${match[1]}/status/${match[2]}` : null;
 }
 
 function twimgUrl(value: unknown) {

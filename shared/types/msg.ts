@@ -56,7 +56,7 @@ export type LinkPreview = {
 	media?: string;
 	mediaType?: string;
 	openLink?: boolean; // The thumbnail opens the link, not the image viewer
-	xApi?: boolean; // X post link read through the FxTwitter API
+	xApi?: boolean; // The FxTwitter API was asked for this X post link
 	maxSize?: number;
 	thumbActualUrl?: string;
 };

@@ -259,7 +259,8 @@ function loadPreview(
 	}
 
 	void previewCache.getPreview(url).then((cached) => {
-		if (!cached) {
+		// X post cards cached before they were read through FxTwitter are fetched again
+		if (!cached || (!cached.xApi && xPostApiUrl(url))) {
 			return queued ? runQueued(fetchPreview) : fetchPreview();
 		}
 
@@ -285,11 +286,13 @@ async function fetchXPost(
 		// Not reachable or not JSON
 	}
 
+	// Also on the page fallback, so a cached fallback card isn't fetched again on every lookup
+	preview.xApi = true;
+
 	if (!post) {
 		return false;
 	}
 
-	preview.xApi = true;
 	preview.type = "link";
 	preview.head = post.head;
 	preview.body = post.body;
