@@ -201,7 +201,10 @@ export default defineComponent({
 		let fullLoad: HTMLImageElement | undefined;
 		// Full images that are decoded and can be shown at once
 		const decoded = new Set<string>();
-		const isVideo = computed(() => link.value?.type === "video");
+		// Link cards with media are X posts whose only media is a video
+		const playsVideo = (preview: ClientLinkPreview) =>
+			preview.type === "video" || (preview.type === "link" && !!preview.media);
+		const isVideo = computed(() => !!link.value && playsVideo(link.value));
 
 		// Built from the link itself, so no server-supplied url ever ends up in the frame
 		const embedUrl = (preview: ClientLinkPreview) => {
@@ -317,7 +320,7 @@ export default defineComponent({
 
 		// The inline preview may show a smaller thumbnail; the viewer uses the full image
 		const original = (preview: ClientLinkPreview) =>
-			preview.type === "video" ? preview.media || "" : preview.full || preview.thumb;
+			playsVideo(preview) ? preview.media || "" : preview.full || preview.thumb;
 
 		const getFilename = (preview: ClientLinkPreview) => {
 			if (preview.filename) {
@@ -458,7 +461,7 @@ export default defineComponent({
 			// Runs twice for cached images (complete at once, then the load event)
 			if (!thumbSrc.value && !preloads.length) {
 				preloads = [previousImage.value, nextImage.value].flatMap((preview) => {
-					if (!preview || preview.type === "video") {
+					if (!preview || playsVideo(preview)) {
 						return [];
 					}
 
@@ -490,7 +493,7 @@ export default defineComponent({
 		const show = (preview: ClientLinkPreview) => {
 			cancelLoads();
 
-			if (preview.type === "video" || embedUrl(preview)) {
+			if (playsVideo(preview) || embedUrl(preview)) {
 				return;
 			}
 

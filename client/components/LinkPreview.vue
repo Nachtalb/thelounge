@@ -34,7 +34,7 @@
 						@abort="onThumbnailError"
 						@load="onPreviewReady"
 					/>
-					<span v-if="isYouTube" class="preview-play" />
+					<span v-if="isYouTube || link.media" class="preview-play" />
 				</a>
 				<div class="toggle-text" dir="auto">
 					<div class="head">

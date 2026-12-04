@@ -3017,7 +3017,7 @@ textarea.input {
 	border-color: transparent transparent transparent #fff;
 }
 
-/* Over the small thumbnail of a YouTube link card */
+/* Over the small thumbnail of a YouTube or X video link card */
 :is(#chat, #input-previews) .toggle-type-link .toggle-thumbnail {
 	position: relative;
 }
