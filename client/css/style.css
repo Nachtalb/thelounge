@@ -4407,6 +4407,23 @@ mark {
 	max-height: calc(100% - 144px);
 }
 
+/* 16:9 and as large as fits, clear of the side and bottom buttons */
+#image-viewer > iframe {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: min(100% - 144px, (100vh - 144px) * 16 / 9);
+	height: auto;
+	aspect-ratio: 16 / 9;
+	border: 0;
+	background: #000 center / cover no-repeat;
+}
+
+/* Takes the slot of the hidden download button */
+#image-viewer:has(> iframe) .gotomsg-btn {
+	right: 1.5em;
+}
+
 /* Dark checkered background for transparent images */
 #image-viewer > img.loaded:not(.thumb) {
 	background-position: 0 0, 10px 10px;
