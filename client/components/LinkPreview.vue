@@ -21,7 +21,7 @@
 					:href="link.link"
 					class="toggle-thumbnail"
 					target="_blank"
-					rel="noopener"
+					rel="noopener noreferrer"
 					@click="onThumbnailClick"
 				>
 					<img
@@ -309,6 +309,10 @@ export default defineComponent({
 		};
 
 		const onThumbnailClick = (e: MouseEvent) => {
+			if (props.link.openLink) {
+				return;
+			}
+
 			e.preventDefault();
 
 			if (!imageViewer?.value) {

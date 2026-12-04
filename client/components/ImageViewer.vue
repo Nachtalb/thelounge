@@ -147,6 +147,7 @@ export default defineComponent({
 					.filter(
 						(preview) =>
 							(preview.thumb || (preview.type === "video" && preview.media)) &&
+							!preview.openLink &&
 							!isPreviewFiltered(store.state.settings.previewFilters, preview.link)
 					)
 					.map((preview) => ({message, preview}))
