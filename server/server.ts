@@ -472,6 +472,7 @@ function addSecurityHeaders(res: Response) {
 		"manifest-src 'self'", // manifest.json
 		"font-src 'self' https:", // allow loading fonts from secure sites (e.g. google fonts)
 		"media-src 'self' https:" + stickerSrc + stickerBlob, // self for notification sound; allow https media (audio previews)
+		"frame-src https://www.youtube-nocookie.com", // YouTube embeds in the image viewer
 	];
 
 	// If prefetch is enabled, but storage is not, we have to allow mixed content
