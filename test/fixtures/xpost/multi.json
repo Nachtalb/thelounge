@@ -1,0 +1,35 @@
+{
+  "code": 200,
+  "message": "OK",
+  "tweet": {
+    "url": "https://x.com/astro_watkins/status/2127803429531648325",
+    "id": "2127803429531648325",
+    "text": "After a successful capture with the @csa_asc Canadarm2 this morning, opening the hatch of the S.S. James “Jim” Lovell reminds us that we stand on the shoulders of giants, and that we are all part of a larger, singular mission. The same resilience required to bring Apollo 13 home has been required to sustain continuous human presence on @Space_Station for the past 27 years, and will continue to be critical as we pursue sustained human presence on the Moon and push the bounds of exploration together. Now it’s time to get to work unpacking!",
+    "author": {
+      "name": "Jessica Watkins",
+      "screen_name": "astro_watkins"
+    },
+    "media": {
+      "all": [
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/HYd58S5WQAAwOxV.jpg?name=orig",
+          "width": 899,
+          "height": 1600
+        },
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/HYd58TBWQAACgEJ.jpg?name=orig",
+          "width": 1200,
+          "height": 1600
+        },
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/HYd58S8WoAA82bt.jpg?name=orig",
+          "width": 1200,
+          "height": 1600
+        }
+      ]
+    }
+  }
+}
