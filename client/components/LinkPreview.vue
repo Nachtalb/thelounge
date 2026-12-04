@@ -88,24 +88,38 @@
 				</a>
 			</template>
 			<template v-else-if="link.type === 'video'">
-				<span v-if="link.filename" class="media-filename"
-					><a
-						:href="link.link"
-						:title="link.filename"
-						target="_blank"
-						rel="noopener"
-						@click="onThumbnailClick"
-						>{{ link.filename }}</a
-					></span
+				<a
+					:href="link.link"
+					:title="link.filename || undefined"
+					class="toggle-thumbnail"
+					target="_blank"
+					rel="noopener"
+					@click="onThumbnailClick"
 				>
-				<video
-					v-show="link.sourceLoaded"
-					preload="metadata"
-					controls
-					@canplay="onPreviewReady"
-				>
-					<source :src="link.media" :type="link.mediaType" />
-				</video>
+					<img
+						v-if="link.thumb"
+						v-show="link.sourceLoaded"
+						v-load-in-view="link.thumb"
+						decoding="async"
+						fetchpriority="low"
+						alt=""
+						@load="onPreviewReady"
+						@error="onStillError"
+					/>
+					<!-- No still from the server: the browser's own first frame -->
+					<video
+						v-else
+						v-show="link.sourceLoaded"
+						preload="metadata"
+						muted
+						playsinline
+						@loadeddata="onPreviewReady"
+					>
+						<source :src="link.media" :type="link.mediaType" />
+					</video>
+					<span class="preview-play" />
+					<span v-if="link.filename" class="media-filename">{{ link.filename }}</span>
+				</a>
 			</template>
 			<template v-else-if="link.type === 'audio'">
 				<div>
@@ -286,6 +300,10 @@ export default defineComponent({
 			onPreviewReady();
 		};
 
+		const onStillError = () => {
+			props.link.thumb = "";
+		};
+
 		const onThumbnailClick = (e: MouseEvent) => {
 			e.preventDefault();
 
@@ -361,6 +379,7 @@ export default defineComponent({
 			imageMaxSize,
 			onThumbnailClick,
 			onThumbnailError,
+			onStillError,
 			onMoreClick,
 			onPreviewReady,
 			onPreviewUpdate,

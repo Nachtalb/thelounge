@@ -2985,9 +2985,13 @@ textarea.input {
 	text-overflow: ellipsis;
 }
 
-:is(#chat, #input-previews) .toggle-type-video .media-filename a {
+:is(#chat, #input-previews) .toggle-type-video .toggle-thumbnail {
+	display: block;
 	color: inherit;
-	pointer-events: auto;
+}
+
+:is(#chat, #input-previews) .toggle-type-video video {
+	display: block;
 }
 
 /* Play button centred over a video still; the parent must be positioned */
