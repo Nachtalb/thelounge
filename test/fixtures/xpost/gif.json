@@ -1,0 +1,24 @@
+{
+  "code": 200,
+  "message": "OK",
+  "tweet": {
+    "url": "https://x.com/official_jo1/status/2108294185946374194",
+    "id": "2108294185946374194",
+    "text": "[📢] JO1 is now live on GIPHY! 🎉\n\nDiscover and share official JO1 GIFs right from our GIPHY brand channel or via the built-in X GIF selector.\n\nAccess the library here: https://giphy.com/JO1 \nSearch \"JO1\" in your X GIF bar🔍\n\nStay tuned—more exclusive GIFs coming soon!\n\n@GIPHY\n#JO1 #JO1_ANIMAL",
+    "author": {
+      "name": "JO1",
+      "screen_name": "official_jo1"
+    },
+    "media": {
+      "all": [
+        {
+          "type": "gif",
+          "url": "https://video.twimg.com/tweet_video/HUIqYhbaIAAvpV2.mp4",
+          "thumbnail_url": "https://pbs.twimg.com/tweet_video_thumb/HUIqYhbaIAAvpV2.jpg",
+          "width": 480,
+          "height": 384
+        }
+      ]
+    }
+  }
+}

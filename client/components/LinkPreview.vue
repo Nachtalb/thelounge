@@ -21,7 +21,7 @@
 					:href="link.link"
 					class="toggle-thumbnail"
 					target="_blank"
-					rel="noopener"
+					rel="noopener noreferrer"
 					@click="onThumbnailClick"
 				>
 					<img
@@ -34,7 +34,7 @@
 						@abort="onThumbnailError"
 						@load="onPreviewReady"
 					/>
-					<span v-if="isYouTube" class="preview-play" />
+					<span v-if="isYouTube || link.media" class="preview-play" />
 				</a>
 				<div class="toggle-text" dir="auto">
 					<div class="head">
@@ -309,6 +309,10 @@ export default defineComponent({
 		};
 
 		const onThumbnailClick = (e: MouseEvent) => {
+			if (props.link.openLink) {
+				return;
+			}
+
 			e.preventDefault();
 
 			if (!imageViewer?.value) {

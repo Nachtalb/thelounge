@@ -1,0 +1,24 @@
+{
+  "code": 200,
+  "message": "OK",
+  "tweet": {
+    "url": "https://x.com/SpaceX/status/2127067331356495903",
+    "id": "2127067331356495903",
+    "text": "Liftoff!",
+    "author": {
+      "name": "SpaceX",
+      "screen_name": "SpaceX"
+    },
+    "media": {
+      "all": [
+        {
+          "type": "video",
+          "url": "https://video.twimg.com/amplify_video/2127067062816141312/vid/avc1/3840x2160/QP6TKeBDFDmuDdVe.mp4?tag=29",
+          "thumbnail_url": "https://pbs.twimg.com/amplify_video_thumb/2127067062816141312/img/HvyYBtzLcmlqQt4c.jpg",
+          "width": 3840,
+          "height": 2160
+        }
+      ]
+    }
+  }
+}

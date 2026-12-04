@@ -1,0 +1,23 @@
+{
+  "code": 200,
+  "message": "OK",
+  "tweet": {
+    "url": "https://x.com/TheEllenShow/status/440322224407314432",
+    "id": "440322224407314432",
+    "text": "If only Bradley's arm was longer. Best photo ever. #oscars",
+    "author": {
+      "name": "The Ellen Show",
+      "screen_name": "TheEllenShow"
+    },
+    "media": {
+      "all": [
+        {
+          "type": "photo",
+          "url": "https://pbs.twimg.com/media/BhxWutnCEAAtEQ6.jpg?name=orig",
+          "width": 1920,
+          "height": 1080
+        }
+      ]
+    }
+  }
+}

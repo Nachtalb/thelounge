@@ -19,6 +19,7 @@ import storage from "../storage";
 import previewCache, {imageInfo, thumbFormat} from "../previewCache";
 import {getPrefetchAgents} from "../prefetchProxy";
 import videoFrame from "../videoFrame";
+import {parseXPost, xPostApiUrl} from "../xPost";
 import {
 	assertUrlAllowed,
 	blockedUrlReason,
@@ -41,6 +42,9 @@ const currentFetchPromises = new Map<string, Promise<FetchRequest>>();
 const imageTypeRegex = /^image\/.+/;
 const mediaTypeRegex = /^(audio|video)\/.+/;
 const backfilled = new WeakSet<Msg>();
+// Sent to the FxTwitter API instead of the crawler agent that pages get
+const browserUserAgent =
+	"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const backfillQueue: (() => Promise<void>)[] = [];
 let backfillRunning = 0;
 
@@ -214,7 +218,7 @@ function loadPreview(
 	queued: boolean,
 	emit: PreviewEmitter
 ) {
-	const fetchPreview = () =>
+	const fetchPage = () =>
 		fetch(url, {
 			accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 			language: client.config.browser?.language || "",
@@ -235,19 +239,91 @@ function loadPreview(
 				emitPreview(previews, preview, emit);
 			});
 
+	const fetchPreview = () => {
+		const api = xPostApiUrl(url);
+
+		if (!api) {
+			return fetchPage();
+		}
+
+		return fetchXPost(client, previews, preview, api, emit).then((done) => {
+			if (!done) {
+				return fetchPage();
+			}
+		});
+	};
+
 	if (!previewCache.isEnabled()) {
 		void fetchPreview();
 		return;
 	}
 
 	void previewCache.getPreview(url).then((cached) => {
-		if (!cached) {
+		// X post cards cached before they were read through FxTwitter are fetched again
+		if (!cached || (!cached.xApi && xPostApiUrl(url))) {
 			return queued ? runQueued(fetchPreview) : fetchPreview();
 		}
 
 		Object.assign(preview, cached);
 		emitPreview(previews, preview, emit, false);
 	});
+}
+
+// X posts are read from the FxTwitter API. Returns false to fall back to the page itself.
+async function fetchXPost(
+	client: Client,
+	previews: LinkPreview[],
+	preview: LinkPreview,
+	api: string,
+	emit: PreviewEmitter
+) {
+	let post: ReturnType<typeof parseXPost> = null;
+
+	try {
+		const res = await fetch(api, {accept: "application/json", userAgent: browserUserAgent});
+		post = parseXPost(JSON.parse(res.data.toString()));
+	} catch {
+		// Not reachable or not JSON
+	}
+
+	// Also on the page fallback, so a cached fallback card isn't fetched again on every lookup
+	preview.xApi = true;
+
+	if (!post) {
+		return false;
+	}
+
+	preview.type = "link";
+	preview.head = post.head;
+	preview.body = post.body;
+
+	if (post.openLink) {
+		preview.openLink = true;
+	}
+
+	let res: FetchRequest | null = null;
+
+	if (post.image && (isProxied() || !Config.values.disableMediaPreview)) {
+		res = await fetch(post.image, {language: client.config.browser?.language || ""}).catch(
+			() => null
+		);
+
+		if (
+			res &&
+			imageTypeRegex.test(res.type) &&
+			res.size <= Config.values.prefetchMaxImageSize * 1024
+		) {
+			preview.thumbActualUrl = post.image;
+
+			if (post.media) {
+				preview.media = post.media;
+				preview.mediaType = "video/mp4";
+			}
+		}
+	}
+
+	handlePreview(previews, preview, res, emit);
+	return true;
 }
 
 // Images are proxied through The Lounge instead of being loaded from the source
@@ -660,8 +736,9 @@ function getRequestHeaders(headers: Record<string, string>) {
 		// Certain websites like Amazon only add <meta> tags to known bots,
 		// lets pretend to be them to get the metadata
 		"User-Agent":
+			headers.userAgent ||
 			"Mozilla/5.0 (compatible; The Lounge IRC Client; +https://github.com/thelounge/thelounge)" +
-			" facebookexternalhit/1.1 Twitterbot/1.0",
+				" facebookexternalhit/1.1 Twitterbot/1.0",
 		Accept: headers.accept || "*/*",
 		"X-Purpose": "preview",
 	};
