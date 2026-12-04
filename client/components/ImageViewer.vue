@@ -53,6 +53,7 @@
 				:key="link.media"
 				v-cancel-load
 				:src="link.media"
+				:poster="link.thumb || undefined"
 				controls
 				autoplay
 				playsinline
