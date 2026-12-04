@@ -31,6 +31,7 @@
 				@click.stop="gotoMessage"
 			></button>
 			<a
+				v-if="!youtube"
 				class="download-btn"
 				:href="original(link)"
 				target="_blank"
@@ -40,7 +41,7 @@
 				@click.stop="downloadImage"
 			></a>
 			<button
-				v-if="!isVideo"
+				v-if="!isVideo && !youtube"
 				class="copy-btn"
 				aria-label="Copy image"
 				title="Copy image (Ctrl+C)"
@@ -48,8 +49,17 @@
 			></button>
 			<a class="open-btn" :href="link.link" target="_blank" rel="noopener"></a>
 
+			<iframe
+				v-if="youtube"
+				:key="youtube"
+				:src="youtube"
+				:style="{backgroundImage: `url('${link.thumb}')`}"
+				allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+				allowfullscreen
+				referrerpolicy="strict-origin-when-cross-origin"
+			></iframe>
 			<video
-				v-if="isVideo"
+				v-else-if="isVideo"
 				:key="link.media"
 				v-cancel-load
 				:src="link.media"
@@ -109,6 +119,7 @@ import {useStore} from "../js/store";
 import {isPreviewFiltered, isSenderPreviewBlocked} from "../js/helpers/previewFilters";
 import {browserEnv, copyImage, copyResultMessages} from "../js/helpers/copyImage";
 import cancelLoad from "../js/helpers/cancelLoad";
+import {parseYouTubeLink} from "../../shared/youtube";
 
 export default defineComponent({
 	name: "ImageViewer",
@@ -191,6 +202,17 @@ export default defineComponent({
 		// Full images that are decoded and can be shown at once
 		const decoded = new Set<string>();
 		const isVideo = computed(() => link.value?.type === "video");
+
+		// Built from the link itself, so no server-supplied url ever ends up in the frame
+		const embedUrl = (preview: ClientLinkPreview) => {
+			const video = preview.type === "link" ? parseYouTubeLink(preview.link) : null;
+			return video
+				? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1` +
+						(video.start ? `&start=${video.start}` : "")
+				: "";
+		};
+
+		const youtube = computed(() => (link.value ? embedUrl(link.value) : ""));
 
 		const computeImageStyles = computed(() => {
 			// Sub pixels may cause the image to blur in certain browsers
@@ -342,7 +364,7 @@ export default defineComponent({
 			e.preventDefault();
 			const preview = link.value;
 
-			if (!preview) {
+			if (!preview || youtube.value) {
 				return;
 			}
 
@@ -368,7 +390,7 @@ export default defineComponent({
 		const copyCurrentImage = () => {
 			const preview = link.value;
 
-			if (!preview || isVideo.value) {
+			if (!preview || isVideo.value || youtube.value) {
 				return;
 			}
 
@@ -468,7 +490,7 @@ export default defineComponent({
 		const show = (preview: ClientLinkPreview) => {
 			cancelLoads();
 
-			if (preview.type === "video") {
+			if (preview.type === "video" || embedUrl(preview)) {
 				return;
 			}
 
@@ -835,6 +857,7 @@ export default defineComponent({
 			channel,
 			image,
 			isVideo,
+			youtube,
 			original,
 			size,
 			thumbSrc,

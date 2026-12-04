@@ -34,6 +34,7 @@
 						@abort="onThumbnailError"
 						@load="onPreviewReady"
 					/>
+					<span v-if="isYouTube" class="preview-play" />
 				</a>
 				<div class="toggle-text" dir="auto">
 					<div class="head">
@@ -194,6 +195,7 @@ import friendlysize from "../js/helpers/friendlysize";
 import {useStore} from "../js/store";
 import type {ClientChan, ClientLinkPreview} from "../js/types";
 import {imageViewerKey} from "./App.vue";
+import {parseYouTubeLink} from "../../shared/youtube";
 
 export default defineComponent({
 	name: "LinkPreview",
@@ -233,6 +235,8 @@ export default defineComponent({
 		const moreButtonLabel = computed(() => {
 			return isContentShown.value ? "Less" : "More";
 		});
+
+		const isYouTube = computed(() => parseYouTubeLink(props.link.link) !== null);
 
 		const imageMaxSize = computed(() => {
 			if (!props.link.maxSize) {
@@ -377,6 +381,7 @@ export default defineComponent({
 		return {
 			moreButtonLabel,
 			imageMaxSize,
+			isYouTube,
 			onThumbnailClick,
 			onThumbnailError,
 			onStillError,

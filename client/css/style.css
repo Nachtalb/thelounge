@@ -3017,6 +3017,15 @@ textarea.input {
 	border-color: transparent transparent transparent #fff;
 }
 
+/* Over the small thumbnail of a YouTube link card */
+:is(#chat, #input-previews) .toggle-type-link .toggle-thumbnail {
+	position: relative;
+}
+
+:is(#chat, #input-previews) .toggle-type-link .preview-play {
+	scale: 0.6;
+}
+
 :is(#chat, #input-previews) video {
 	max-width: 100%;
 	max-height: 128px; /* Same as image previews */
@@ -4405,6 +4414,23 @@ mark {
 	margin: auto;
 	max-width: calc(100% - 144px);
 	max-height: calc(100% - 144px);
+}
+
+/* 16:9 and as large as fits, clear of the side and bottom buttons */
+#image-viewer > iframe {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	width: min(100% - 144px, (100vh - 144px) * 16 / 9);
+	height: auto;
+	aspect-ratio: 16 / 9;
+	border: 0;
+	background: #000 center / cover no-repeat;
+}
+
+/* Takes the slot of the hidden download button */
+#image-viewer:has(> iframe) .gotomsg-btn {
+	right: 1.5em;
 }
 
 /* Dark checkered background for transparent images */

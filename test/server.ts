@@ -139,6 +139,9 @@ describe("Server", function () {
 			expect(full.headers.get("last-modified")).to.be.a("string");
 			expect(full.headers.get("x-content-type-options")).to.equal("nosniff");
 			expect(full.headers.get("content-security-policy")).to.include("default-src 'none'");
+			expect(full.headers.get("content-security-policy")).to.include(
+				"frame-src https://www.youtube-nocookie.com;"
+			);
 
 			const cached = await fetch(url, {headers: {"If-None-Match": etag}});
 			expect(cached.status).to.equal(304);
