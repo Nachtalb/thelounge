@@ -18,6 +18,7 @@ import {LinkPreview, MessageType} from "../../../shared/types/msg";
 import storage from "../storage";
 import previewCache, {imageInfo, thumbFormat} from "../previewCache";
 import {getPrefetchAgents} from "../prefetchProxy";
+import videoFrame from "../videoFrame";
 import {
 	assertUrlAllowed,
 	blockedUrlReason,
@@ -535,7 +536,42 @@ export function getFilename(uri: string, disposition?: string): string | null {
 	}
 }
 
+// A still of a video's first frame, made into a thumbnail like an image preview's. Needs the
+// preview cache and ffmpeg; without them clients show the video's own first frame.
+export async function addVideoStill(preview: LinkPreview) {
+	const url = preview.media && normalizeURL(preview.media);
+
+	if (!url || !previewCache.isEnabled() || !(await videoFrame.available())) {
+		return;
+	}
+
+	try {
+		// The first frame is at the start of a streamable video
+		const limit = Math.min(Config.values.prefetchMaxImageSize, 4096) * 1024;
+		const res = await fetch(url, {accept: "video/*"}, limit);
+		const frame = mediaTypeRegex.test(res.type) && (await videoFrame.grab(res.data));
+
+		if (!frame) {
+			return;
+		}
+
+		const [hash, info] = await Promise.all([
+			previewCache.setImage(url, "image/jpeg", frame),
+			imageInfo(frame),
+		]);
+		Object.assign(preview, info);
+		preview.thumb = `preview-cache/${hash}.avif`;
+	} catch {
+		// No still: the preview is shown without one
+	}
+}
+
 function handlePreview(previews: LinkPreview[], preview: LinkPreview, res, emit: PreviewEmitter) {
+	if (preview.type === "video") {
+		void addVideoStill(preview).then(() => emitPreview(previews, preview, emit));
+		return;
+	}
+
 	const thumb = preview.thumbActualUrl || "";
 	delete preview.thumbActualUrl;
 
@@ -640,9 +676,10 @@ function getRequestHeaders(headers: Record<string, string>) {
 // Link prefetch could be used for SSRF (https://github.com/thelounge/thelounge/issues/1990):
 // every hop is checked against prefetchBlocklist and prefetchBlockPrivate, and connects
 // through a lookup that checks the resolved address.
-function fetch(uri: string, headers: Record<string, string>) {
+// `mediaLimit` bytes of audio/video are downloaded instead of only the headers
+function fetch(uri: string, headers: Record<string, string>, mediaLimit = 0) {
 	// Stringify the object otherwise the objects won't compute to the same value
-	const cacheKey = JSON.stringify([uri, headers]);
+	const cacheKey = JSON.stringify([uri, headers, mediaLimit]);
 	let promise = currentFetchPromises.get(cacheKey);
 
 	if (promise) {
@@ -701,8 +738,12 @@ function fetch(uri: string, headers: Record<string, string>) {
 							gotStream.destroy();
 						}
 					} else if (contentType && mediaTypeRegex.test(contentType)) {
-						// We don't need to download the file any further after we received content-type header
-						gotStream.destroy();
+						if (mediaLimit) {
+							limit = mediaLimit;
+						} else {
+							// We don't need to download the file any further after we received content-type header
+							gotStream.destroy();
+						}
 					} else {
 						// if not image, limit download to the max search size, since we need only meta tags
 						// twitter.com sends opengraph meta tags within ~20kb of data for individual tweets, the default is set to 50.

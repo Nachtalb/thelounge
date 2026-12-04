@@ -1,11 +1,16 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
+import childProcess from "child_process";
 import sharp from "sharp";
 import {expect, vi} from "vitest";
 import util from "../util";
 import Config from "../../server/config";
 import previewCache from "../../server/plugins/previewCache";
+import videoFrame from "../../server/plugins/videoFrame";
+import type {LinkPreview} from "../../shared/types/msg";
 import link, {
+	addVideoStill,
 	backfillPreviews,
 	refillPreviews,
 	routeCachedImage,
@@ -239,6 +244,96 @@ describe("Link plugin with preview cache", function () {
 
 		expect(result.thumb).to.equal(_makeUrl("image.png"));
 		expect(fs.existsSync(Config.getPreviewCachePath())).to.be.false;
+	});
+
+	describe("video stills", function () {
+		const hasFfmpeg = childProcess.spawnSync("ffmpeg", ["-version"]).status === 0;
+
+		const video = (name: string): LinkPreview => {
+			const url = _makeUrl(name);
+			return {type: "video", link: url, media: url, head: "", body: "", thumb: "", size: -1};
+		};
+
+		beforeAll(function () {
+			let clip = Buffer.from("not a video");
+
+			if (hasFfmpeg) {
+				const file = path.join(os.tmpdir(), `lounge-clip-${process.pid}.mp4`);
+				childProcess.execFileSync("ffmpeg", [
+					...[
+						"-loglevel",
+						"error",
+						"-y",
+						"-f",
+						"lavfi",
+						"-i",
+						"testsrc=size=160x120:rate=10",
+					],
+					...["-t", "1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file],
+				]);
+				clip = fs.readFileSync(file);
+				fs.rmSync(file);
+			}
+
+			app.get("/clip.mp4", () => util.send(clip, "video/mp4"));
+			// Only the end of the file, without its index: no frame can be read
+			app.get("/cut.mp4", () => util.send(clip.subarray(clip.length - 2000), "video/mp4"));
+		});
+
+		afterEach(function () {
+			vi.restoreAllMocks();
+		});
+
+		it.skipIf(!hasFfmpeg)("should make a thumbnail of the first frame", async function () {
+			const still = video("clip.mp4");
+			await addVideoStill(still);
+			const hash = previewCache.hash(_makeUrl("clip.mp4"));
+
+			expect(still.thumb).to.equal(`preview-cache/${hash}.avif`);
+			expect([still.width, still.height]).to.deep.equal([160, 120]);
+			expect(still.placeholder).to.match(/^data:image\/webp;base64,/);
+			expect(still.full).to.equal(undefined);
+
+			const res = await fetch(_makeUrl(still.thumb));
+			expect(res.headers.get("content-type")).to.equal("image/avif");
+		});
+
+		it.skipIf(!hasFfmpeg)(
+			"should leave a video it can't read without a still",
+			async function () {
+				const still = video("cut.mp4");
+				await addVideoStill(still);
+				expect(still.thumb).to.equal("");
+			}
+		);
+
+		it("should use the frame ffmpeg returns", async function () {
+			vi.spyOn(videoFrame, "available").mockResolvedValue(true);
+			const grab = vi.spyOn(videoFrame, "grab").mockResolvedValue(photo);
+			const still = video("clip.mp4");
+			await addVideoStill(still);
+
+			expect(grab).toHaveBeenCalledOnce();
+			expect(still.thumb).to.match(/^preview-cache\/[0-9a-f]{64}\.avif$/);
+			expect([still.width, still.height]).to.deep.equal([1000, 750]);
+		});
+
+		it("should keep the preview when ffmpeg fails", async function () {
+			vi.spyOn(videoFrame, "available").mockResolvedValue(true);
+			vi.spyOn(videoFrame, "grab").mockResolvedValue(null);
+			const still = video("clip.mp4");
+			await addVideoStill(still);
+			expect(still.thumb).to.equal("");
+		});
+
+		it("should not download the video without ffmpeg", async function () {
+			vi.spyOn(videoFrame, "available").mockResolvedValue(false);
+			const still = video("clip.mp4");
+			await addVideoStill(still);
+
+			expect(still.thumb).to.equal("");
+			expect(requests["/clip.mp4"]).to.equal(undefined);
+		});
 	});
 
 	describe("history backfill", function () {
