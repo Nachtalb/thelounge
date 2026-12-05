@@ -47,6 +47,16 @@
 				title="Copy image (Ctrl+C)"
 				@click.stop="copyCurrentImage"
 			></button>
+			<a
+				v-if="grokUrl"
+				class="grok-btn"
+				:href="grokUrl"
+				target="_blank"
+				rel="noopener"
+				aria-label="Open image in Grok"
+				title="Open image in Grok"
+				@click.stop
+			></a>
 			<a class="open-btn" :href="link.link" target="_blank" rel="noopener"></a>
 
 			<iframe
@@ -217,6 +227,20 @@ export default defineComponent({
 		};
 
 		const youtube = computed(() => (link.value ? embedUrl(link.value) : ""));
+
+		// Grok Imagine only takes images hosted on X, and fetches them itself
+		const grokUrl = computed(() => {
+			const preview = link.value;
+
+			if (!preview || isVideo.value || youtube.value) {
+				return "";
+			}
+
+			const url = preview.imageUrl || (preview.type === "image" ? preview.link : "");
+			return /^https:\/\/pbs\.twimg\.com\//.test(url)
+				? `https://grok.com/imagine?media_url=${encodeURIComponent(url)}`
+				: "";
+		});
 
 		const computeImageStyles = computed(() => {
 			// Sub pixels may cause the image to blur in certain browsers
@@ -861,6 +885,7 @@ export default defineComponent({
 			channel,
 			image,
 			isVideo,
+			grokUrl,
 			youtube,
 			original,
 			size,

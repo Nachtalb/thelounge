@@ -651,6 +651,10 @@ function handlePreview(previews: LinkPreview[], preview: LinkPreview, res, emit:
 	const thumb = preview.thumbActualUrl || "";
 	delete preview.thumbActualUrl;
 
+	if (thumb) {
+		preview.imageUrl = thumb;
+	}
+
 	if (thumb.length && previewCache.isEnabled() && res?.data) {
 		void Promise.all([
 			previewCache.setImage(normalizeURL(thumb) || thumb, res.type, res.data),
