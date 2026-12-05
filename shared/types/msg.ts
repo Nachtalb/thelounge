@@ -43,6 +43,7 @@ export type LinkPreview = {
 	body: string;
 	thumb: string;
 	full?: string; // Full image when thumb is a smaller copy of it
+	imageUrl?: string; // Where the image came from, for services that fetch it themselves
 	width?: number; // Size of the full image
 	height?: number;
 	placeholder?: string; // Tiny data URL of the full image
