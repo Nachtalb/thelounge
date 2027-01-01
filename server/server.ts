@@ -115,9 +115,9 @@ export default async function (
 	});
 
 	// The engine does not set the client's address, Socket.IO reads it from here
-	engine.on("connection", (conn, req, bunServer) => {
-		(conn as unknown as {remoteAddress?: string}).remoteAddress =
-			bunServer.requestIP(req)?.address;
+	const addresses = new WeakMap<Request, string | undefined>();
+	engine.on("connection", (conn, req) => {
+		(conn as unknown as {remoteAddress?: string}).remoteAddress = addresses.get(req);
 	});
 
 	const sockets: Server = new ioServer();
@@ -275,6 +275,8 @@ export default async function (
 						}
 					}
 
+					// Bun no longer knows the address once the request is upgraded to a WebSocket
+					addresses.set(req, bunServer.requestIP(req)?.address);
 					return engine.handleRequest(req, bunServer);
 				}
 
