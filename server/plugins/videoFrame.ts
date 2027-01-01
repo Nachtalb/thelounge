@@ -1,10 +1,13 @@
 import childProcess from "child_process";
+import Config from "../config";
 
 let available: Promise<boolean> | undefined;
-const args = (
-	"-hide_banner -loglevel error -protocol_whitelist pipe -format_whitelist mov,matroska,ogg " +
-	"-i pipe:0 -frames:v 1 -an -sn -dn -f mjpeg pipe:1"
-).split(" ");
+const args = () =>
+	(
+		"-hide_banner -loglevel error -protocol_whitelist pipe -format_whitelist mov,matroska,ogg " +
+		`-max_pixels ${Config.values.prefetchMaxImageMegapixels * 1000 * 1000} ` +
+		"-i pipe:0 -frames:v 1 -an -sn -dn -f mjpeg pipe:1"
+	).split(" ");
 
 // Video stills are optional: without ffmpeg clients show the video's own first frame
 export default {
@@ -19,7 +22,7 @@ export default {
 	// First frame of a video as JPEG. ffmpeg only reads the given bytes: no network, no files.
 	grab(data: Buffer): Promise<Buffer | null> {
 		return new Promise((resolve) => {
-			const proc = childProcess.spawn("ffmpeg", args, {stdio: ["pipe", "pipe", "ignore"]});
+			const proc = childProcess.spawn("ffmpeg", args(), {stdio: ["pipe", "pipe", "ignore"]});
 			const chunks: Buffer[] = [];
 			const timer = setTimeout(() => proc.kill("SIGKILL"), 10000);
 

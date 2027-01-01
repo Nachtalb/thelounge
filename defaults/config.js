@@ -227,6 +227,16 @@ module.exports = {
 	// This value is set to `2048` kilobytes by default.
 	prefetchMaxImageSize: 2048,
 
+	// ### `prefetchMaxImageMegapixels`
+	//
+	// When `prefetchCache` is enabled, images with more pixels than this get no
+	// preview. A tiny file can hold a huge picture, which takes 3 to 4 MB of
+	// memory per megapixel to make a thumbnail of. Animations whose frames add
+	// up to more are shown without a smaller copy.
+	//
+	// This value is set to `50` megapixels by default.
+	prefetchMaxImageMegapixels: 50,
+
 	// ### prefetchMaxSearchSize
 	//
 	// This value sets the maximum response size allowed when finding the Open

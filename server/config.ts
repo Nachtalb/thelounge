@@ -105,6 +105,7 @@ export type ConfigType = {
 	prefetchCache: boolean;
 	prefetchCacheMaxAge: number;
 	prefetchMaxImageSize: number;
+	prefetchMaxImageMegapixels: number;
 	prefetchMaxSearchSize: number;
 	prefetchTimeout: number;
 	prefetchProxy: string;

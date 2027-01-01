@@ -58,6 +58,9 @@ describe("Link plugin with preview cache", function () {
 			util.send("<title>cached title</title><meta property='og:image' content='/image.png'>")
 		);
 		app.get("/image.png", () => new Response(Bun.file(testImagePath)));
+		app.get("/photo-page", () =>
+			util.send("<title>photo title</title><meta property='og:image' content='/photo.jpg'>")
+		);
 		app.get("/photo.jpg", () => util.send(photo, "image/jpeg"));
 		app.get("/anim.gif", () => util.send(animation, "image/gif"));
 		app.get("/broken.jpg", () => util.send("not a jpeg", "image/jpeg"));
@@ -222,6 +225,44 @@ describe("Link plugin with preview cache", function () {
 		expect(res.status).to.equal(200);
 		expect(res.headers.get("content-type")).to.equal("image/jpeg");
 		expect(await res.text()).to.equal("not a jpeg");
+	});
+
+	it("should not preview images with too many pixels", async function () {
+		// 1000x750 photo, 0.75 megapixels
+		Config.values.prefetchMaxImageMegapixels = 0.7;
+
+		try {
+			const message = irc.createMessage({text: _makeUrl("photo.jpg")});
+			link(irc, network.channels[0], message, message.text);
+			await vi.waitFor(() => expect(message.previews).to.deep.equal([]));
+
+			const page = await preview(_makeUrl("photo-page"));
+			expect(page.head).to.equal("photo title");
+			expect(page.thumb).to.equal("");
+			expect(page.imageUrl).to.equal(undefined);
+
+			// Recorded before, but the source is over the limit now
+			const url = _makeUrl("photo.jpg");
+			await previewCache.update(url, {image: "image/jpeg"});
+			const res = await fetch(_makeUrl(`preview-cache/${previewCache.hash(url)}`));
+			expect(res.status).to.equal(404);
+		} finally {
+			Config.values.prefetchMaxImageMegapixels = 50;
+		}
+	});
+
+	it("should show long animations without a smaller copy", async function () {
+		// Two frames of 700x525: 0.37 megapixels each, 0.74 together
+		Config.values.prefetchMaxImageMegapixels = 0.5;
+
+		try {
+			const result = await preview(_makeUrl("anim.gif"));
+			expect(result.type).to.equal("image");
+			const res = await fetch(_makeUrl(result.thumb));
+			expect(res.headers.get("content-type")).to.equal("image/gif");
+		} finally {
+			Config.values.prefetchMaxImageMegapixels = 50;
+		}
 	});
 
 	it("should refuse hashes that are not recorded preview images", async function () {

@@ -16,7 +16,7 @@ import {parseStickerUrl} from "../../../shared/stickers";
 import {cleanIrcMessage} from "../../../shared/irc";
 import {LinkPreview, MessageType} from "../../../shared/types/msg";
 import storage from "../storage";
-import previewCache, {imageInfo, thumbFormat} from "../previewCache";
+import previewCache, {hasTooManyPixels, imageInfo, thumbFormat} from "../previewCache";
 import {getPrefetchAgents} from "../prefetchProxy";
 import videoFrame from "../videoFrame";
 import {parseXPost, xPostApiUrl} from "../xPost";
@@ -656,10 +656,18 @@ function handlePreview(previews: LinkPreview[], preview: LinkPreview, res, emit:
 	}
 
 	if (thumb.length && previewCache.isEnabled() && res?.data) {
-		void Promise.all([
-			previewCache.setImage(normalizeURL(thumb) || thumb, res.type, res.data),
-			imageInfo(res.data).catch(() => null),
-		]).then(([hash, info]) => {
+		void hasTooManyPixels(res.data).then(async (tooLarge) => {
+			if (tooLarge) {
+				delete preview.imageUrl;
+				return preview.type === "link"
+					? emitPreview(previews, preview, emit)
+					: removePreview(previews, preview, emit);
+			}
+
+			const [hash, info] = await Promise.all([
+				previewCache.setImage(normalizeURL(thumb) || thumb, res.type, res.data),
+				imageInfo(res.data).catch(() => null),
+			]);
 			const format = thumbFormat(res.type);
 			// Lets the viewer show the placeholder and thumbnail at the full image's size
 			Object.assign(preview, info);
@@ -956,7 +964,8 @@ export async function routeCachedImage(req: Request, hashParam: string): Promise
 		if (
 			!imageTypeRegex.test(image.type) ||
 			image.size > Config.values.prefetchMaxImageSize * 1024 ||
-			image.data.length < image.size
+			image.data.length < image.size ||
+			(await hasTooManyPixels(image.data))
 		) {
 			return null;
 		}
