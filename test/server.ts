@@ -184,11 +184,13 @@ describe("Server", function () {
 	});
 
 	describe("Login", function () {
+		let logErrorStub: sinon.SinonStub<string[], void>;
 		let findClientStub: sinon.SinonStub;
 		let client: ReturnType<typeof io>;
 
 		beforeEach(async () => {
 			Config.values.public = false;
+			logErrorStub = sinon.stub(log, "error");
 			logWarnStub.resetBehavior();
 			findClientStub = sinon.stub(ClientManager.prototype, "findClient").returns({
 				name: "tester",
@@ -207,6 +209,7 @@ describe("Server", function () {
 		afterEach(() => {
 			client.close();
 			findClientStub.restore();
+			logErrorStub.restore();
 			Config.values.public = true;
 		});
 
@@ -221,6 +224,14 @@ describe("Server", function () {
 				await attempt({token: value});
 				await attempt({password: value});
 			}
+		});
+
+		it("should survive a listener that throws", async () => {
+			findClientStub.throws(new Error("boom"));
+			client.emit("auth:perform", {user: "tester", password: "x"});
+			await vi.waitFor(() => expect(logErrorStub.called).to.equal(true));
+			expect(logErrorStub.firstCall.args[0]).to.include("auth:perform");
+			expect((await fetch(webURL)).status).to.equal(200);
 		});
 	});
 
