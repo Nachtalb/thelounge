@@ -1,4 +1,5 @@
 import fs from "fs";
+import http from "http";
 import path from "path";
 import log from "../server/log";
 import Config from "../server/config";
@@ -180,6 +181,40 @@ describe("Server", function () {
 				expect(response.status, p).to.equal(404);
 				expect(response.headers.get("content-security-policy")).to.include("default-src");
 			}
+		});
+	});
+
+	describe("Request body limits", function () {
+		const polling = webURL + "socket.io/?EIO=4&transport=polling";
+		const transports = Config.values.transports;
+
+		beforeAll(() => {
+			Config.values.transports = ["polling"];
+		});
+
+		afterAll(() => {
+			Config.values.transports = transports;
+		});
+
+		it("should refuse polling payloads that are too large or of unknown length", async () => {
+			const {sid} = JSON.parse((await (await fetch(polling)).text()).slice(1));
+			const post = (body: BodyInit) =>
+				fetch(`${polling}&sid=${String(sid)}`, {method: "POST", body});
+
+			expect((await post("4".repeat(2e6))).status).to.equal(413);
+			expect((await post("40")).status).to.equal(200);
+
+			// fetch sets a Content-Length for short streams, http sends this one in chunks
+			const chunked = await new Promise<http.IncomingMessage>((resolve, reject) => {
+				const req = http.request(`${polling}&sid=${String(sid)}`, {method: "POST"});
+				req.on("response", resolve);
+				req.on("error", reject);
+				req.setHeader("Transfer-Encoding", "chunked");
+				req.write("4");
+				req.end("0");
+			});
+			expect(chunked.statusCode).to.equal(411);
+			chunked.resume();
 		});
 	});
 
