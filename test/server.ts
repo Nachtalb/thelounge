@@ -13,6 +13,7 @@ import sinon from "ts-sinon";
 import ClientManager from "../server/clientManager";
 import Client from "../server/client";
 import Helper from "../server/helper";
+import loginLimiter from "../server/loginLimiter";
 
 describe("Server", function () {
 	let server: Bun.Server<any>;
@@ -225,6 +226,7 @@ describe("Server", function () {
 
 		beforeEach(async () => {
 			Config.values.public = false;
+			loginLimiter.clear();
 			logErrorStub = sinon.stub(log, "error");
 			logWarnStub.resetBehavior();
 			findClientStub = sinon.stub(ClientManager.prototype, "findClient").returns({
@@ -245,6 +247,7 @@ describe("Server", function () {
 			client.close();
 			findClientStub.restore();
 			logErrorStub.restore();
+			loginLimiter.clear();
 			Config.values.public = true;
 		});
 
@@ -267,6 +270,17 @@ describe("Server", function () {
 			await vi.waitFor(() => expect(logErrorStub.called).to.equal(true));
 			expect(logErrorStub.firstCall.args[0]).to.include("auth:perform");
 			expect((await fetch(webURL)).status).to.equal(200);
+		});
+
+		it("should stop checking passwords after several failures", async () => {
+			const compare = vi.spyOn(Helper.password, "compare");
+
+			for (let i = 0; i < 8; i++) {
+				await attempt({password: "wrong"});
+			}
+
+			expect(compare).toHaveBeenCalledTimes(5);
+			compare.mockRestore();
 		});
 	});
 

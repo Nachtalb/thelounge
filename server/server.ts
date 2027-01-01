@@ -30,6 +30,7 @@ import {VALID_TYPING_STATUSES} from "../shared/types/typing";
 import {normalizeProxyUrl} from "../shared/stickers";
 import {injectServerConfig} from "./plugins/html-config";
 import {sendFile, serveStatic} from "./sendFile";
+import loginLimiter from "./loginLimiter";
 import {resolveClientIp} from "./clientIp";
 
 import themes from "./plugins/packages/themes";
@@ -1256,6 +1257,8 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 			return;
 		}
 
+		loginLimiter.reset(getClientIp(socket));
+
 		// If authorization succeeded but there is no loaded user,
 		// load it and find the user again (this happens with LDAP)
 		if (!client) {
@@ -1286,6 +1289,12 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 	if (!("password" in data) || typeof data.password !== "string") {
 		log.warn("performAuthentication: callback data has no user or no password");
 		authCallback(false);
+		return;
+	}
+
+	if (!loginLimiter.attempt(getClientIp(socket))) {
+		log.warn(`Too many failed logins from ${colors.bold(getClientIp(socket))}`);
+		socket.emit("auth:failed");
 		return;
 	}
 
