@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import Config from "../../server/config";
-import previewCache from "../../server/plugins/previewCache";
+import previewCache, {queueDecode} from "../../server/plugins/previewCache";
 
 describe("Preview cache", function () {
 	const preview = {
@@ -69,6 +69,24 @@ describe("Preview cache", function () {
 		expect(entry?.url).to.equal(url);
 		expect(entry?.image).to.equal("image/png");
 		expect(entry?.preview?.type).to.equal("image");
+	});
+
+	it("should decode at most two images at once, even after a failure", async function () {
+		let running = 0;
+		let peak = 0;
+
+		const job = async () => {
+			peak = Math.max(peak, ++running);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			running--;
+			throw new Error("broken image");
+		};
+
+		const results = await Promise.allSettled(Array.from({length: 7}, () => queueDecode(job)));
+
+		expect(results).to.have.lengthOf(7);
+		expect(peak).to.equal(2);
+		expect(await queueDecode(() => Promise.resolve("next"))).to.equal("next");
 	});
 
 	it("should delete old files on cleanup", async function () {

@@ -33,6 +33,32 @@ export function thumbFormat(type: string) {
 	return type === "image/gif" || type === "image/webp" ? "webp" : "avif";
 }
 
+const maxDecodes = 2;
+const waiting: (() => void)[] = [];
+let decoding = 0;
+
+// Runs at most `maxDecodes` jobs at once: each may hold a whole uncompressed picture
+export async function queueDecode<T>(job: () => Promise<T>): Promise<T> {
+	if (decoding >= maxDecodes) {
+		// The finished job hands over its slot
+		await new Promise<void>((resolve) => waiting.push(resolve));
+	} else {
+		decoding++;
+	}
+
+	try {
+		return await job();
+	} finally {
+		const next = waiting.shift();
+
+		if (next) {
+			next();
+		} else {
+			decoding--;
+		}
+	}
+}
+
 export async function makeThumb(data: Buffer, type: string) {
 	const format = thumbFormat(type);
 
@@ -40,11 +66,13 @@ export async function makeThumb(data: Buffer, type: string) {
 		return null;
 	}
 
-	const thumb = await sharp(data, {animated: format === "webp"})
-		.rotate()
-		.resize(thumbSize, thumbSize, {fit: "inside", withoutEnlargement: true})
-		.toFormat(format)
-		.toBuffer();
+	const thumb = await queueDecode(() =>
+		sharp(data, {animated: format === "webp"})
+			.rotate()
+			.resize(thumbSize, thumbSize, {fit: "inside", withoutEnlargement: true})
+			.toFormat(format)
+			.toBuffer()
+	);
 
 	return thumb.length < data.length ? thumb : null;
 }
@@ -54,7 +82,7 @@ export async function makeThumb(data: Buffer, type: string) {
 export async function imageInfo(data: Buffer | string) {
 	const image = sharp(data).rotate();
 	const {width, height} = (await image.metadata()).autoOrient;
-	const tiny = await image.resize(10, 10, {fit: "inside"}).webp().toBuffer();
+	const tiny = await queueDecode(() => image.resize(10, 10, {fit: "inside"}).webp().toBuffer());
 	return {width, height, placeholder: `data:image/webp;base64,${tiny.toString("base64")}`};
 }
 
