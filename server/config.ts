@@ -94,6 +94,7 @@ export type ConfigType = {
 	port: number;
 	bind: string | undefined;
 	reverseProxy: boolean;
+	trustedProxies: string[];
 	maxHistory: number;
 	https: Https;
 	theme: string;

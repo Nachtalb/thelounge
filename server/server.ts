@@ -30,6 +30,7 @@ import {VALID_TYPING_STATUSES} from "../shared/types/typing";
 import {normalizeProxyUrl} from "../shared/stickers";
 import {injectServerConfig} from "./plugins/html-config";
 import {sendFile, serveStatic} from "./sendFile";
+import {resolveClientIp} from "./clientIp";
 
 import themes from "./plugins/packages/themes";
 themes.loadLocalThemes();
@@ -451,19 +452,14 @@ function getMaxBodySize(maxPayload: number) {
 }
 
 function getClientIp(socket: Socket): string {
-	let ip = socket.handshake.address || "127.0.0.1";
+	const peer = socket.handshake.address || "127.0.0.1";
 
-	if (Config.values.reverseProxy) {
-		const forwarded = String(socket.handshake.headers["x-forwarded-for"])
-			.split(/\s*,\s*/)
-			.filter(Boolean);
-
-		if (forwarded.length && net.isIP(forwarded[0])) {
-			ip = forwarded[0];
-		}
+	if (!Config.values.reverseProxy) {
+		return peer.replace(/^::ffff:/, "");
 	}
 
-	return ip.replace(/^::ffff:/, "");
+	const forwarded = socket.handshake.headers["x-forwarded-for"];
+	return resolveClientIp(peer, forwarded?.toString(), Config.values.trustedProxies);
 }
 
 function getClientSecure(socket: Socket) {

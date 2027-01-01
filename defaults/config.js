@@ -51,6 +51,21 @@ module.exports = {
 	// This value is set to `false` by default.
 	reverseProxy: false,
 
+	// ### `trustedProxies`
+	//
+	// Addresses or CIDR ranges of your reverse proxies, e.g.
+	// `["10.0.0.5", "172.16.0.0/12"]`. Only used if `reverseProxy` is `true`:
+	// `X-Forwarded-For` is then ignored on connections from anywhere else, and
+	// the client is the last address in it that is not one of these proxies.
+	//
+	// If empty, every connection is expected to come from a single proxy and the
+	// last address is used. Set this if clients can also reach The Lounge
+	// directly or through more than one proxy, as they could otherwise be logged
+	// and rate limited under the wrong address.
+	//
+	// This value is set to `[]` by default.
+	trustedProxies: [],
+
 	// ### `maxHistory`
 	//
 	// Defines the maximum number of history lines that will be kept in memory per
