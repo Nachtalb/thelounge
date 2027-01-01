@@ -681,6 +681,8 @@ export default defineComponent({
 
 			const start = {x: e.touches[0].clientX, y: e.touches[0].clientY};
 			let fingers = 1;
+			const listeners = new AbortController();
+			const options = {passive: true, signal: listeners.signal};
 
 			const move = (moveEvent: TouchEvent) => {
 				fingers = Math.max(fingers, moveEvent.touches.length);
@@ -691,8 +693,7 @@ export default defineComponent({
 					return;
 				}
 
-				el.removeEventListener("touchmove", move);
-				el.removeEventListener("touchend", end);
+				listeners.abort();
 				const point = endEvent.changedTouches[0];
 				runSwipe({
 					dx: point.clientX - start.x,
@@ -703,8 +704,10 @@ export default defineComponent({
 				});
 			};
 
-			el.addEventListener("touchmove", move, {passive: true});
-			el.addEventListener("touchend", end, {passive: true});
+			el.addEventListener("touchmove", move, options);
+			el.addEventListener("touchend", end, options);
+			// The browser took over the touch, e.g. for its back gesture: not a swipe
+			el.addEventListener("touchcancel", () => listeners.abort(), options);
 		};
 
 		// Touch image manipulation:
@@ -715,6 +718,8 @@ export default defineComponent({
 			let touch = reduceTouches(e.touches);
 			let currentTouches = e.touches;
 			let touchEndFingers = 0;
+			const listeners = new AbortController();
+			const options = {passive: true, signal: listeners.signal};
 
 			// For swipes: where the finger started, and how far the image itself got panned
 			const swipeStart = {x: e.touches[0].clientX, y: e.touches[0].clientY};
@@ -786,8 +791,7 @@ export default defineComponent({
 
 				correctPosition();
 
-				img?.removeEventListener("touchmove", touchMove);
-				img?.removeEventListener("touchend", touchEnd);
+				listeners.abort();
 
 				const end = endEvent.changedTouches[0];
 				runSwipe({
@@ -799,8 +803,9 @@ export default defineComponent({
 				});
 			};
 
-			img?.addEventListener("touchmove", touchMove, {passive: true});
-			img?.addEventListener("touchend", touchEnd, {passive: true});
+			img?.addEventListener("touchmove", touchMove, options);
+			img?.addEventListener("touchend", touchEnd, options);
+			img?.addEventListener("touchcancel", () => listeners.abort(), options);
 		};
 
 		// Image mouse manipulation:
