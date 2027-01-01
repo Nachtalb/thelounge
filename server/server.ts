@@ -30,6 +30,8 @@ import {VALID_TYPING_STATUSES} from "../shared/types/typing";
 import {normalizeProxyUrl} from "../shared/stickers";
 import {injectServerConfig} from "./plugins/html-config";
 import {sendFile, serveStatic} from "./sendFile";
+import loginLimiter from "./loginLimiter";
+import {resolveClientIp} from "./clientIp";
 
 import themes from "./plugins/packages/themes";
 themes.loadLocalThemes();
@@ -113,9 +115,9 @@ export default async function (
 	});
 
 	// The engine does not set the client's address, Socket.IO reads it from here
-	engine.on("connection", (conn, req, bunServer) => {
-		(conn as unknown as {remoteAddress?: string}).remoteAddress =
-			bunServer.requestIP(req)?.address;
+	const addresses = new WeakMap<Request, string | undefined>();
+	engine.on("connection", (conn, req) => {
+		(conn as unknown as {remoteAddress?: string}).remoteAddress = addresses.get(req);
 	});
 
 	const sockets: Server = new ioServer();
@@ -255,18 +257,26 @@ export default async function (
 			tls,
 			websocket,
 			idleTimeout,
-			// Uploads enforce their own limit while streaming to disk
-			maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+			maxRequestBodySize: getMaxBodySize(engine.opts.maxHttpBufferSize),
 			routes: _.mapValues(routes, withHeaders) as any,
 			async fetch(req, bunServer) {
 				if (new URL(req.url).pathname === engine.opts.path) {
-					// Bun's body limit is lifted for uploads, so cap polling payloads here
-					const length = Number(req.headers.get("content-length") || 0);
+					// Bun's body limit has to fit uploads, so cap polling payloads here. The engine
+					// reads the whole body first, so one of unknown length is refused.
+					if (req.method === "POST") {
+						const length = req.headers.get("content-length");
 
-					if (req.method === "POST" && length > engine.opts.maxHttpBufferSize) {
-						return new Response(null, {status: 413});
+						if (length === null) {
+							return new Response(null, {status: 411});
+						}
+
+						if (Number(length) > engine.opts.maxHttpBufferSize) {
+							return new Response(null, {status: 413});
+						}
 					}
 
+					// Bun no longer knows the address once the request is upgraded to a WebSocket
+					addresses.set(req, bunServer.requestIP(req)?.address);
 					return engine.handleRequest(req, bunServer);
 				}
 
@@ -297,6 +307,8 @@ export default async function (
 	}
 
 	sockets.on("connect", (socket) => {
+		guardListeners(socket);
+
 		// eslint-disable-next-line @typescript-eslint/restrict-template-expressions
 		socket.on("error", (err) => log.error(`io socket error: ${err}`));
 
@@ -416,20 +428,41 @@ function getClientLanguage(socket: Socket): string | undefined {
 	return undefined;
 }
 
-function getClientIp(socket: Socket): string {
-	let ip = socket.handshake.address || "127.0.0.1";
+// An exception in a listener would end the process, so a malformed event is only logged
+function guardListeners(socket: Socket) {
+	const on = socket.on.bind(socket) as (
+		event: string,
+		listener: (...args: unknown[]) => void
+	) => Socket;
 
-	if (Config.values.reverseProxy) {
-		const forwarded = String(socket.handshake.headers["x-forwarded-for"])
-			.split(/\s*,\s*/)
-			.filter(Boolean);
+	socket.on = ((event: string, listener: (...args: unknown[]) => void) =>
+		on(event, (...args) => {
+			try {
+				listener.apply(socket, args);
+			} catch (e) {
+				log.error(`Error while handling "${event}": ${(e as Error).message}`);
+			}
+		})) as typeof socket.on;
+}
 
-		if (forwarded.length && net.isIP(forwarded[0])) {
-			ip = forwarded[0];
-		}
+// Largest request body to accept: an upload with its multipart framing, or a polling payload
+function getMaxBodySize(maxPayload: number) {
+	if (!Config.values.fileUpload.enable) {
+		return maxPayload;
 	}
 
-	return ip.replace(/^::ffff:/, "");
+	return Math.min(Uploader.getMaxFileSize() + 1024 * 1024, Number.MAX_SAFE_INTEGER);
+}
+
+function getClientIp(socket: Socket): string {
+	const peer = socket.handshake.address || "127.0.0.1";
+
+	if (!Config.values.reverseProxy) {
+		return peer.replace(/^::ffff:/, "");
+	}
+
+	const forwarded = socket.handshake.headers["x-forwarded-for"];
+	return resolveClientIp(peer, forwarded?.toString(), Config.values.trustedProxies);
 }
 
 function getClientSecure(socket: Socket) {
@@ -527,7 +560,7 @@ function initializeClient(
 	lastMessage: number,
 	openChannel: number
 ) {
-	socket.off("auth:perform", performAuthentication);
+	socket.removeAllListeners("auth:perform");
 	socket.emit("auth:success");
 
 	client.clientAttach(socket.id, token);
@@ -1226,6 +1259,8 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 			return;
 		}
 
+		loginLimiter.reset(getClientIp(socket));
+
 		// If authorization succeeded but there is no loaded user,
 		// load it and find the user again (this happens with LDAP)
 		if (!client) {
@@ -1242,7 +1277,7 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 	client = manager!.findClient(data.user);
 
 	// We have found an existing user and client has provided a token
-	if (client && "token" in data && data.token) {
+	if (client && "token" in data && data.token && typeof data.token === "string") {
 		const providedToken = client.calculateTokenHash(data.token);
 
 		if (Object.prototype.hasOwnProperty.call(client.config.sessions, providedToken)) {
@@ -1253,16 +1288,24 @@ function performAuthentication(this: Socket, data: AuthPerformData) {
 		}
 	}
 
-	if (!("user" in data && "password" in data)) {
+	if (!("password" in data) || typeof data.password !== "string") {
 		log.warn("performAuthentication: callback data has no user or no password");
 		authCallback(false);
 		return;
 	}
 
-	Auth.initialize().then(() => {
-		// Perform password checking
-		Auth.auth(manager, client, data.user, data.password, authCallback);
-	});
+	if (!loginLimiter.attempt(getClientIp(socket))) {
+		log.warn(`Too many failed logins from ${colors.bold(getClientIp(socket))}`);
+		socket.emit("auth:failed");
+		return;
+	}
+
+	Auth.initialize()
+		.then(() => {
+			// Perform password checking
+			Auth.auth(manager, client, data.user, data.password, authCallback);
+		})
+		.catch((e: Error) => log.error(`Error while authenticating: ${e.message}`));
 }
 
 function reverseDnsLookup(ip: string, callback: (hostname: string) => void) {

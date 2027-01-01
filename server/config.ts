@@ -94,6 +94,7 @@ export type ConfigType = {
 	port: number;
 	bind: string | undefined;
 	reverseProxy: boolean;
+	trustedProxies: string[];
 	maxHistory: number;
 	https: Https;
 	theme: string;
@@ -104,6 +105,7 @@ export type ConfigType = {
 	prefetchCache: boolean;
 	prefetchCacheMaxAge: number;
 	prefetchMaxImageSize: number;
+	prefetchMaxImageMegapixels: number;
 	prefetchMaxSearchSize: number;
 	prefetchTimeout: number;
 	prefetchProxy: string;

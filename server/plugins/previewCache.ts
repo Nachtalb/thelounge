@@ -33,6 +33,47 @@ export function thumbFormat(type: string) {
 	return type === "image/gif" || type === "image/webp" ? "webp" : "avif";
 }
 
+const maxDecodes = 2;
+const waiting: (() => void)[] = [];
+let decoding = 0;
+
+// Runs at most `maxDecodes` jobs at once: each may hold a whole uncompressed picture
+export async function queueDecode<T>(job: () => Promise<T>): Promise<T> {
+	if (decoding >= maxDecodes) {
+		// The finished job hands over its slot
+		await new Promise<void>((resolve) => waiting.push(resolve));
+	} else {
+		decoding++;
+	}
+
+	try {
+		return await job();
+	} finally {
+		const next = waiting.shift();
+
+		if (next) {
+			next();
+		} else {
+			decoding--;
+		}
+	}
+}
+
+function maxPixels() {
+	return Config.values.prefetchMaxImageMegapixels * 1000 * 1000;
+}
+
+// Whether a single frame is over prefetchMaxImageMegapixels. Only reads the header;
+// false for formats that can't be read, which are never decoded here either.
+export async function hasTooManyPixels(data: Buffer) {
+	try {
+		const {width, height} = await sharp(data, {limitInputPixels: false}).metadata();
+		return width * height > maxPixels();
+	} catch {
+		return false;
+	}
+}
+
 export async function makeThumb(data: Buffer, type: string) {
 	const format = thumbFormat(type);
 
@@ -40,11 +81,13 @@ export async function makeThumb(data: Buffer, type: string) {
 		return null;
 	}
 
-	const thumb = await sharp(data, {animated: format === "webp"})
-		.rotate()
-		.resize(thumbSize, thumbSize, {fit: "inside", withoutEnlargement: true})
-		.toFormat(format)
-		.toBuffer();
+	const thumb = await queueDecode(() =>
+		sharp(data, {animated: format === "webp", limitInputPixels: maxPixels()})
+			.rotate()
+			.resize(thumbSize, thumbSize, {fit: "inside", withoutEnlargement: true})
+			.toFormat(format)
+			.toBuffer()
+	);
 
 	return thumb.length < data.length ? thumb : null;
 }
@@ -52,9 +95,9 @@ export async function makeThumb(data: Buffer, type: string) {
 // Display size of an image (EXIF rotation applied, first frame of an animation) and a tiny
 // copy the viewer shows blurred until the thumbnail is loaded
 export async function imageInfo(data: Buffer | string) {
-	const image = sharp(data).rotate();
+	const image = sharp(data, {limitInputPixels: maxPixels()}).rotate();
 	const {width, height} = (await image.metadata()).autoOrient;
-	const tiny = await image.resize(10, 10, {fit: "inside"}).webp().toBuffer();
+	const tiny = await queueDecode(() => image.resize(10, 10, {fit: "inside"}).webp().toBuffer());
 	return {width, height, placeholder: `data:image/webp;base64,${tiny.toString("base64")}`};
 }
 

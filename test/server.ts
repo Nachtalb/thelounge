@@ -1,4 +1,5 @@
 import fs from "fs";
+import http from "http";
 import path from "path";
 import log from "../server/log";
 import Config from "../server/config";
@@ -10,6 +11,9 @@ import changelog from "../server/plugins/changelog";
 
 import sinon from "ts-sinon";
 import ClientManager from "../server/clientManager";
+import Client from "../server/client";
+import Helper from "../server/helper";
+import loginLimiter from "../server/loginLimiter";
 
 describe("Server", function () {
 	let server: Bun.Server<any>;
@@ -177,6 +181,124 @@ describe("Server", function () {
 				const response = await fetch(webURL + p);
 				expect(response.status, p).to.equal(404);
 				expect(response.headers.get("content-security-policy")).to.include("default-src");
+			}
+		});
+	});
+
+	describe("Request body limits", function () {
+		const polling = webURL + "socket.io/?EIO=4&transport=polling";
+		const transports = Config.values.transports;
+
+		beforeAll(() => {
+			Config.values.transports = ["polling"];
+		});
+
+		afterAll(() => {
+			Config.values.transports = transports;
+		});
+
+		it("should refuse polling payloads that are too large or of unknown length", async () => {
+			const {sid} = JSON.parse((await (await fetch(polling)).text()).slice(1));
+			const post = (body: BodyInit) =>
+				fetch(`${polling}&sid=${String(sid)}`, {method: "POST", body});
+
+			expect((await post("4".repeat(2e6))).status).to.equal(413);
+			expect((await post("40")).status).to.equal(200);
+
+			// fetch sets a Content-Length for short streams, http sends this one in chunks
+			const chunked = await new Promise<http.IncomingMessage>((resolve, reject) => {
+				const req = http.request(`${polling}&sid=${String(sid)}`, {method: "POST"});
+				req.on("response", resolve);
+				req.on("error", reject);
+				req.setHeader("Transfer-Encoding", "chunked");
+				req.write("4");
+				req.end("0");
+			});
+			expect(chunked.statusCode).to.equal(411);
+			chunked.resume();
+		});
+	});
+
+	describe("Login", function () {
+		let logErrorStub: sinon.SinonStub<string[], void>;
+		let findClientStub: sinon.SinonStub;
+		let client: ReturnType<typeof io>;
+
+		beforeEach(async () => {
+			Config.values.public = false;
+			loginLimiter.clear();
+			logErrorStub = sinon.stub(log, "error");
+			logWarnStub.resetBehavior();
+			findClientStub = sinon.stub(ClientManager.prototype, "findClient").returns({
+				name: "tester",
+				config: {password: Helper.password.hash("correct"), sessions: {}},
+				// eslint-disable-next-line @typescript-eslint/unbound-method
+				calculateTokenHash: Client.prototype.calculateTokenHash,
+			} as unknown as Client);
+			client = io(webURL, {
+				path: "/socket.io/",
+				reconnection: false,
+				transports: ["websocket"],
+			});
+			await new Promise<void>((resolve) => client.on("auth:start", () => resolve()));
+		});
+
+		afterEach(() => {
+			client.close();
+			findClientStub.restore();
+			logErrorStub.restore();
+			loginLimiter.clear();
+			Config.values.public = true;
+		});
+
+		const attempt = (data: object) =>
+			new Promise<void>((resolve) => {
+				client.once("auth:failed", () => resolve());
+				client.emit("auth:perform", {user: "tester", ...data});
+			});
+
+		it("should fail logins whose token or password is not a string", async () => {
+			for (const value of [5, {}, [], true]) {
+				await attempt({token: value});
+				await attempt({password: value});
+			}
+		});
+
+		it("should survive a listener that throws", async () => {
+			findClientStub.throws(new Error("boom"));
+			client.emit("auth:perform", {user: "tester", password: "x"});
+			await vi.waitFor(() => expect(logErrorStub.called).to.equal(true));
+			expect(logErrorStub.firstCall.args[0]).to.include("auth:perform");
+			expect((await fetch(webURL)).status).to.equal(200);
+		});
+
+		it("should stop checking passwords after several failures", async () => {
+			const compare = vi.spyOn(Helper.password, "compare");
+
+			for (let i = 0; i < 8; i++) {
+				await attempt({password: "wrong"});
+			}
+
+			expect(compare).toHaveBeenCalledTimes(5);
+			compare.mockRestore();
+		});
+	});
+
+	describe("Client address", function () {
+		it("should be read before a request becomes a WebSocket", async () => {
+			const requestIP = vi.spyOn(server, "requestIP");
+			const client = io(webURL, {path: "/socket.io/", transports: ["websocket"]});
+
+			try {
+				await new Promise<void>((resolve) => client.on("connect", () => resolve()));
+				expect(
+					requestIP.mock.results.map(
+						(r) => (r.value as Bun.SocketAddress | null)?.address
+					)
+				).to.deep.equal(["127.0.0.1"]);
+			} finally {
+				client.close();
+				requestIP.mockRestore();
 			}
 		});
 	});

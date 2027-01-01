@@ -41,6 +41,7 @@ const localAuth: AuthHandler = (_manager, client, user, password, callback) => {
 		})
 		.catch((error) => {
 			log.error(`Error while checking users password. Error: ${error}`);
+			callback(false);
 		});
 };
 
