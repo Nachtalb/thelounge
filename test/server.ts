@@ -10,6 +10,8 @@ import changelog from "../server/plugins/changelog";
 
 import sinon from "ts-sinon";
 import ClientManager from "../server/clientManager";
+import Client from "../server/client";
+import Helper from "../server/helper";
 
 describe("Server", function () {
 	let server: Bun.Server<any>;
@@ -177,6 +179,47 @@ describe("Server", function () {
 				const response = await fetch(webURL + p);
 				expect(response.status, p).to.equal(404);
 				expect(response.headers.get("content-security-policy")).to.include("default-src");
+			}
+		});
+	});
+
+	describe("Login", function () {
+		let findClientStub: sinon.SinonStub;
+		let client: ReturnType<typeof io>;
+
+		beforeEach(async () => {
+			Config.values.public = false;
+			logWarnStub.resetBehavior();
+			findClientStub = sinon.stub(ClientManager.prototype, "findClient").returns({
+				name: "tester",
+				config: {password: Helper.password.hash("correct"), sessions: {}},
+				// eslint-disable-next-line @typescript-eslint/unbound-method
+				calculateTokenHash: Client.prototype.calculateTokenHash,
+			} as unknown as Client);
+			client = io(webURL, {
+				path: "/socket.io/",
+				reconnection: false,
+				transports: ["websocket"],
+			});
+			await new Promise<void>((resolve) => client.on("auth:start", () => resolve()));
+		});
+
+		afterEach(() => {
+			client.close();
+			findClientStub.restore();
+			Config.values.public = true;
+		});
+
+		const attempt = (data: object) =>
+			new Promise<void>((resolve) => {
+				client.once("auth:failed", () => resolve());
+				client.emit("auth:perform", {user: "tester", ...data});
+			});
+
+		it("should fail logins whose token or password is not a string", async () => {
+			for (const value of [5, {}, [], true]) {
+				await attempt({token: value});
+				await attempt({password: value});
 			}
 		});
 	});
