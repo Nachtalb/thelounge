@@ -297,6 +297,8 @@ export default async function (
 	}
 
 	sockets.on("connect", (socket) => {
+		guardListeners(socket);
+
 		// eslint-disable-next-line @typescript-eslint/restrict-template-expressions
 		socket.on("error", (err) => log.error(`io socket error: ${err}`));
 
@@ -416,6 +418,23 @@ function getClientLanguage(socket: Socket): string | undefined {
 	return undefined;
 }
 
+// An exception in a listener would end the process, so a malformed event is only logged
+function guardListeners(socket: Socket) {
+	const on = socket.on.bind(socket) as (
+		event: string,
+		listener: (...args: unknown[]) => void
+	) => Socket;
+
+	socket.on = ((event: string, listener: (...args: unknown[]) => void) =>
+		on(event, (...args) => {
+			try {
+				listener.apply(socket, args);
+			} catch (e) {
+				log.error(`Error while handling "${event}": ${(e as Error).message}`);
+			}
+		})) as typeof socket.on;
+}
+
 function getClientIp(socket: Socket): string {
 	let ip = socket.handshake.address || "127.0.0.1";
 
@@ -527,7 +546,7 @@ function initializeClient(
 	lastMessage: number,
 	openChannel: number
 ) {
-	socket.off("auth:perform", performAuthentication);
+	socket.removeAllListeners("auth:perform");
 	socket.emit("auth:success");
 
 	client.clientAttach(socket.id, token);
