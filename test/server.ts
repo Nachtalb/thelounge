@@ -284,6 +284,25 @@ describe("Server", function () {
 		});
 	});
 
+	describe("Client address", function () {
+		it("should be read before a request becomes a WebSocket", async () => {
+			const requestIP = vi.spyOn(server, "requestIP");
+			const client = io(webURL, {path: "/socket.io/", transports: ["websocket"]});
+
+			try {
+				await new Promise<void>((resolve) => client.on("connect", () => resolve()));
+				expect(
+					requestIP.mock.results.map(
+						(r) => (r.value as Bun.SocketAddress | null)?.address
+					)
+				).to.deep.equal(["127.0.0.1"]);
+			} finally {
+				client.close();
+				requestIP.mockRestore();
+			}
+		});
+	});
+
 	describe("WebSockets", function () {
 		let client: ReturnType<typeof io>;
 
