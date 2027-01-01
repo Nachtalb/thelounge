@@ -255,16 +255,22 @@ export default async function (
 			tls,
 			websocket,
 			idleTimeout,
-			// Uploads enforce their own limit while streaming to disk
-			maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+			maxRequestBodySize: getMaxBodySize(engine.opts.maxHttpBufferSize),
 			routes: _.mapValues(routes, withHeaders) as any,
 			async fetch(req, bunServer) {
 				if (new URL(req.url).pathname === engine.opts.path) {
-					// Bun's body limit is lifted for uploads, so cap polling payloads here
-					const length = Number(req.headers.get("content-length") || 0);
+					// Bun's body limit has to fit uploads, so cap polling payloads here. The engine
+					// reads the whole body first, so one of unknown length is refused.
+					if (req.method === "POST") {
+						const length = req.headers.get("content-length");
 
-					if (req.method === "POST" && length > engine.opts.maxHttpBufferSize) {
-						return new Response(null, {status: 413});
+						if (length === null) {
+							return new Response(null, {status: 411});
+						}
+
+						if (Number(length) > engine.opts.maxHttpBufferSize) {
+							return new Response(null, {status: 413});
+						}
 					}
 
 					return engine.handleRequest(req, bunServer);
@@ -433,6 +439,15 @@ function guardListeners(socket: Socket) {
 				log.error(`Error while handling "${event}": ${(e as Error).message}`);
 			}
 		})) as typeof socket.on;
+}
+
+// Largest request body to accept: an upload with its multipart framing, or a polling payload
+function getMaxBodySize(maxPayload: number) {
+	if (!Config.values.fileUpload.enable) {
+		return maxPayload;
+	}
+
+	return Math.min(Uploader.getMaxFileSize() + 1024 * 1024, Number.MAX_SAFE_INTEGER);
 }
 
 function getClientIp(socket: Socket): string {
