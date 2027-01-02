@@ -124,24 +124,25 @@ describe("MessageList", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("keeps a long join/leave summary in place when it is expanded and collapsed", async () => {
-		const message = (id: number, type: string) => ({
-			id,
-			type,
-			time: new Date(2027, 0, 1),
-			from: {nick: "nick", mode: ""},
-			text: "text",
-			previews: [],
-			users: [],
-		});
+	const message = (id: number, type: string) => ({
+		id,
+		type,
+		time: new Date(2027, 0, 1),
+		from: {nick: "nick", mode: ""},
+		text: "text",
+		previews: [],
+		users: [],
+	});
+
+	// 50 messages followed by 200 joins
+	const open = async () => {
 		const channel = reactive({
 			id: 1,
 			name: "#test",
 			type: "channel",
-			messages: [
-				...Array.from({length: 50}, (_, i) => message(i + 1, "message")),
-				...Array.from({length: 200}, (_, i) => message(i + 51, "join")),
-			],
+			messages: Array.from({length: 250}, (_, i) =>
+				message(i + 1, i < 50 ? "message" : "join")
+			),
 			users: [],
 			firstUnread: 1000,
 			scrolledToBottom: true,
@@ -156,17 +157,38 @@ describe("MessageList", () => {
 			attachTo: document.body,
 		});
 		await settle();
+		return {channel, wrapper};
+	};
 
-		const summary = () => document.querySelector('[data-type="condensed"]')!;
-		const top = summary().getBoundingClientRect().top;
-		expect(top).to.equal(viewport - line);
+	const summary = () => document.querySelector('[data-type="condensed"]')!;
+	const top = () => summary().getBoundingClientRect().top;
+
+	const toggle = async () => {
+		summary().querySelector<HTMLElement>(".content")!.click();
+		await settle();
+	};
+
+	it("keeps a long join/leave summary in place when it is expanded and collapsed", async () => {
+		const {wrapper} = await open();
+		expect(top()).to.equal(viewport - line);
 
 		for (const closed of [false, true]) {
-			summary().querySelector<HTMLElement>(".content")!.click();
-			await settle();
-			expect(summary()?.classList.contains("closed")).to.equal(closed);
-			expect(summary().getBoundingClientRect().top).to.equal(top);
+			await toggle();
+			expect(summary().classList.contains("closed")).to.equal(closed);
+			expect(top()).to.equal(viewport - line);
 		}
+
+		wrapper.unmount();
+	});
+
+	it("follows new messages again once a summary at the bottom is collapsed", async () => {
+		const {channel, wrapper} = await open();
+
+		await toggle();
+		await toggle();
+		channel.messages.push(message(251, "message"), message(252, "message"));
+		await settle();
+		expect(top()).to.equal(viewport - 3 * line);
 
 		wrapper.unmount();
 	});
