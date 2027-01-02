@@ -135,6 +135,7 @@ export default defineComponent({
 		// history), until the user scrolls
 		let pinned: HTMLElement | null = null;
 		let pinnedTop = 0;
+		let toggled: HTMLElement | null = null; // the condensed row last clicked
 		const unpin = () => (pinned = null);
 
 		const jumpToBottom = () => {
@@ -147,6 +148,9 @@ export default defineComponent({
 				el.scrollTop = el.scrollHeight;
 			}
 		};
+
+		const isAtBottom = (el: HTMLElement) =>
+			el.scrollHeight - el.scrollTop - el.offsetHeight <= 30;
 
 		const onShowMoreClick = () => {
 			requestOlderMessages(props.channel);
@@ -353,7 +357,7 @@ export default defineComponent({
 		// jumping to the bottom of a long run scrolled the row out and remounted it collapsed
 		const keepInPlace = (row: HTMLElement) => {
 			props.channel.scrolledToBottom = false;
-			pinned = row;
+			pinned = toggled = row;
 			pinnedTop = row.getBoundingClientRect().top;
 			void keepPinned();
 		};
@@ -403,7 +407,7 @@ export default defineComponent({
 				return;
 			}
 
-			props.channel.scrolledToBottom = el.scrollHeight - el.scrollTop - el.offsetHeight <= 30;
+			props.channel.scrolledToBottom = isAtBottom(el);
 			loadOlderIfNear();
 		};
 
@@ -415,7 +419,7 @@ export default defineComponent({
 		};
 
 		// Rows are measured once rendered (images, previews), so stick to the bottom again
-		const onResize = () => {
+		const onResize = async () => {
 			const list = virtualizer.value?.$el as HTMLElement | undefined;
 
 			if (list && chat.value) {
@@ -426,7 +430,12 @@ export default defineComponent({
 			}
 
 			void keepScrollPosition();
-			void keepPinned();
+			await keepPinned();
+
+			// Collapsing a condensed row can end at the bottom again: follow new messages
+			if (pinned && pinned === toggled && chat.value) {
+				props.channel.scrolledToBottom = isAtBottom(chat.value);
+			}
 		};
 
 		// Resolves once the list stopped scrolling
