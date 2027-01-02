@@ -332,9 +332,7 @@ class Chan {
 			});
 
 			if (network.irc!.network.cap.isEnabled("znc.in/playback")) {
-				const from = Math.floor(messages[messages.length - 1].time.getTime() / 1000);
-
-				requestZncPlayback(this, network, from);
+				requestZncPlayback(this, network, Math.floor(this.playbackStart()));
 			}
 		} catch (err: any) {
 			log.error(`Failed to load messages for ${client.name}: ${err.toString()}`);
@@ -347,8 +345,17 @@ class Chan {
 			return;
 		}
 
-		const last = this.messages[this.messages.length - 1];
-		requestZncPlayback(this, network, last ? last.time.getTime() / 1000 : 0);
+		requestZncPlayback(this, network, this.playbackStart());
+	}
+
+	// Time (in seconds) of the newest line we already have, 0 = none. Lines our own join adds
+	// don't count: they arrive before the playback, so if the connection is lost in between
+	// they would hide everything ZNC didn't get to send
+	playbackStart() {
+		const last = this.messages.findLast(
+			(msg) => msg.isLoggable() && !(msg.type === MessageType.JOIN && msg.self)
+		);
+		return last ? last.time.getTime() / 1000 : 0;
 	}
 
 	isLoggable() {
